@@ -9,7 +9,8 @@ the selected messages. See `README.md` for usage.
   hot key, picker, app delegate, icon drawing, `main`).
 - `build.sh`: compile with `swiftc`, stamp `VERSION` into `Info.plist`, generate the icon,
   ad-hoc sign, run the self-test. `install` / `uninstall` handle `~/Applications` and the
-  LaunchAgent `local.movemailtofolder`.
+  LaunchAgent `local.movemailtofolder`. `release` zips the app and publishes GitHub release
+  `v<VERSION>` with `gh`; it refuses unless the tree is clean and equal to `origin/main`.
 - `docs/superpowers/`: design and plan the app was built from (local only, git-ignored).
 
 No Xcode project, no packages, no third-party dependencies.
@@ -43,5 +44,5 @@ No Xcode project, no packages, no third-party dependencies.
 - Pure logic changes need a matching `precondition` in `runSelfTest()`.
 - Never move the user's real mail to test. Hot key, picker and moving are verified by the user
   by hand; say clearly what was not verified.
-- Do not run `./build.sh install` without being asked.
+- Do not run `./build.sh install` or `./build.sh release` without being asked.
 - Bump `VERSION` only when asked.

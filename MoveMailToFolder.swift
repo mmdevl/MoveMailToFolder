@@ -372,6 +372,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: iconSymbol,
                                            accessibilityDescription: "MoveMailToFolder")
         let menu = NSMenu()
+        let move = menu.addItem(withTitle: "Move Mail to Folder…", action: #selector(showPicker), keyEquivalent: "m")
+        move.keyEquivalentModifierMask = [.control, .command]  // shown as ⌃⌘M, same as the hot key
+        move.target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Hide from menu bar", action: #selector(toggleHidden), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(.separator())
@@ -414,7 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    func showPicker() {
+    @objc func showPicker() {
         if panel.isVisible { panel.makeKey(); return }
         // Nothing to move -> say so right away instead of offering folders.
         do { if try selectedMessageCount() == 0 { throw MailError.noSelection } } catch { report(error); return }

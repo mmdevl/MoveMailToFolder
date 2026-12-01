@@ -11,6 +11,22 @@ like Outlook's *Message > Move > Choose Folder…*.
 
 ## Install
 
+### Download
+
+Get `MoveMailToFolder-vX.Y.Z.zip` from the
+[latest release](https://github.com/mmdevl/MoveMailToFolder/releases/latest), unzip it and move
+the app to `Applications`. The app is not notarized, so macOS blocks the first start; clear
+the download flag once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/MoveMailToFolder.app
+```
+
+The download is built for Apple silicon and does not start at login by itself (add it under
+System Settings → General → Login Items, or build from source).
+
+### Build from source
+
 Requires macOS with the Swift compiler (Xcode or the Command Line Tools).
 
 ```sh
@@ -37,3 +53,8 @@ and rebuild. The shortcut is only active while Mail is the frontmost app.
 A small background app drives Mail through its AppleScript interface. Mail extensions
 (MailKit) cannot add commands or move selected messages, which is why this is not an extension.
 The version number lives in `VERSION`.
+
+## Releasing
+
+Bump `VERSION`, commit, push to `main`, then `./build.sh release` (needs the `gh` CLI). It
+builds the app, zips it and publishes GitHub release `v<VERSION>` with the zip attached.

@@ -2,6 +2,7 @@
 # ./build.sh            build + self-test into build/MoveMailToFolder.app
 # ./build.sh install    also copy to ~/Applications and start at login
 # ./build.sh uninstall  remove the installed app and its login entry
+# ./build.sh release    zip the app and publish it as GitHub release v$(cat VERSION)
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME=MoveMailToFolder
@@ -41,6 +42,22 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 codesign --force --sign - "$APP"
 "$APP/Contents/MacOS/$NAME" --selftest
+
+if [ "${1:-}" = release ]; then
+  V="v$(cat VERSION)"
+  # The tag must point at exactly the code that was built.
+  git fetch -q origin
+  if [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+    echo "release: commit and push everything to origin/main first" >&2
+    exit 1
+  fi
+  ZIP="build/$NAME-$V.zip"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  gh release create "$V" "$ZIP" --target "$(git rev-parse HEAD)" --title "$NAME $V" --generate-notes
+  git fetch -q origin tag "$V"  # gh creates the tag on GitHub only; bring it into the local repo
+  exit 0
+fi
 
 if [ "${1:-}" = install ]; then
   stop
