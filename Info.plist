@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>local.movemailtofolder</string>
+	<key>CFBundleName</key><string>MoveMailToFolder</string>
+	<key>CFBundleExecutable</key><string>MoveMailToFolder</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.0.0</string><!-- set from VERSION by build.sh -->
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>LSUIElement</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>MoveMailToFolder reads your folder list and moves the selected messages in Mail.</string>
+</dict>
+</plist>
