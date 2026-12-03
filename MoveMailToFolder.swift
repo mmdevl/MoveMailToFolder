@@ -17,6 +17,20 @@ struct Mailbox: Codable, Equatable {
     let account: String
     let path: String
     var fullPath: String { "\(account)/\(path)" }
+    var name: String { path.split(separator: "/").last.map(String.init) ?? path }  // leaf, shown in bold
+}
+
+/// SF Symbol for a folder row, guessed from the leaf name (Mail does not report a folder's role).
+func folderSymbol(_ name: String) -> String {
+    switch name.lowercased() {
+    case "inbox": return "tray"
+    case "archive": return "archivebox"
+    case "trash", "deleted items", "deleted messages": return "trash"
+    case "sent", "sent items", "sent messages": return "paperplane"
+    case "drafts": return "doc"
+    case "junk", "junk email", "junk e-mail": return "xmark.bin"
+    default: return "folder"
+    }
 }
 
 /// True when every space-separated word of `query` occurs somewhere in `fullPath`.
@@ -54,6 +68,11 @@ func runSelfTest() {
     precondition(pushRecent([a, b], b) == [b, a])
     precondition(pushRecent(ten, a).count == 10)
     precondition(pushRecent(ten, a).first == a)
+    precondition(a.name == "2026")
+    precondition(b.name == "Invitations")
+    precondition(folderSymbol("INBOX") == "tray")
+    precondition(folderSymbol("Deleted Items") == "trash")
+    precondition(folderSymbol(a.name) == "folder")
     precondition(appleScriptLiteral("a\"b\\c") == "\"a\\\"b\\\\c\"")
     print("selftest ok")
 }
@@ -178,6 +197,43 @@ final class PickerRowView: NSTableRowView {
     override var isEmphasized: Bool { get { true } set {} }
 }
 
+/// Outlook-style row: icon, bold folder name, full path underneath.
+final class PickerCell: NSTableCellView {
+    private let icon = NSImageView()
+    private let name = NSTextField(labelWithString: "")
+    private let path = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        name.font = .boldSystemFont(ofSize: 14)
+        name.lineBreakMode = .byTruncatingTail
+        path.font = .systemFont(ofSize: 12)
+        path.lineBreakMode = .byTruncatingMiddle
+        for view in [icon, name, path] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            name.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 54),
+            name.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            name.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            path.leadingAnchor.constraint(equalTo: name.leadingAnchor),
+            path.trailingAnchor.constraint(equalTo: name.trailingAnchor),
+            path.topAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ m: Mailbox) {
+        icon.image = NSImage(systemSymbolName: folderSymbol(m.name), accessibilityDescription: nil)
+        name.stringValue = m.name
+        path.stringValue = m.fullPath
+    }
+}
+
 final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let field = NSSearchField()
     private let table = NSTableView()
@@ -190,7 +246,7 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
 
     init() {
         // Non-activating: Mail stays the active app, so focus is back in Mail when the panel closes.
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 560, height: 360),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 460, height: 380),
                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         titleVisibility = .hidden
@@ -202,7 +258,8 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]  // also over full-screen Mail
 
-        field.placeholderString = "Move to folder…"
+        field.placeholderString = "Search"
+        field.controlSize = .large
         field.font = .systemFont(ofSize: 16)
         field.delegate = self
 
@@ -210,8 +267,11 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 24
-        table.style = .inset
+        table.rowHeight = 47
+        table.style = .fullWidth
+        table.usesAlternatingRowBackgroundColors = true
+        table.target = self
+        table.doubleAction = #selector(pickSelected)
         table.refusesFirstResponder = true
         table.allowsEmptySelection = false
         table.dataSource = self
@@ -220,22 +280,37 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
-        table.backgroundColor = .clear
+
+        let separator = NSBox()
+        separator.boxType = .separator
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(NSWindow.close))
+        let move = NSButton(title: "Move", target: self, action: #selector(pickSelected))
+        move.keyEquivalent = "\r"  // only for the default-button look; Enter is handled by the search field
+        for button in [cancel, move] {
+            button.controlSize = .large
+            button.widthAnchor.constraint(equalToConstant: 84).isActive = true
+        }
 
         let content = NSView()
-        for view in [field, scroll] {
+        for view in [field, scroll, separator, cancel, move] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
-            field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
-            field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 4),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -4),
-            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
+            field.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+            field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            separator.topAnchor.constraint(equalTo: scroll.bottomAnchor),
+            separator.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            move.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 12),
+            move.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            move.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -14),
+            cancel.trailingAnchor.constraint(equalTo: move.leadingAnchor, constant: -12),
+            cancel.centerYAnchor.constraint(equalTo: move.centerYAnchor),
         ])
         contentView = content
     }
@@ -264,6 +339,10 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
         rows = visibleMailboxes(all: all, recents: recents, query: field.stringValue)
         table.reloadData()
         select(0)
+    }
+
+    @objc private func pickSelected() {
+        if rows.indices.contains(table.selectedRow) { onPick?(rows[table.selectedRow]) }
     }
 
     private func select(_ row: Int) {
@@ -298,8 +377,7 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
         switch selector {
         case #selector(NSResponder.moveDown(_:)): select(table.selectedRow + 1)
         case #selector(NSResponder.moveUp(_:)): select(table.selectedRow - 1)
-        case #selector(NSResponder.insertNewline(_:)):
-            if rows.indices.contains(table.selectedRow) { onPick?(rows[table.selectedRow]) }
+        case #selector(NSResponder.insertNewline(_:)): pickSelected()
         case #selector(NSResponder.cancelOperation(_:)): close()
         default: return false
         }
@@ -312,22 +390,9 @@ final class PickerPanel: NSPanel, NSSearchFieldDelegate, NSTableViewDataSource, 
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let id = NSUserInterfaceItemIdentifier("cell")
-        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
-            let cell = NSTableCellView()
-            cell.identifier = id
-            let label = NSTextField(labelWithString: "")
-            label.lineBreakMode = .byTruncatingHead
-            label.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(label)
-            cell.textField = label
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
-        }()
-        cell.textField?.stringValue = rows[row].fullPath
+        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? PickerCell ?? PickerCell()
+        cell.identifier = id
+        cell.show(rows[row])
         return cell
     }
 }
